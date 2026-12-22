@@ -34,9 +34,9 @@ p{color:var(--muted)}
 .topbar i:nth-child(2){background:#c5a6f2}
 .topbar i:nth-child(3){background:#dfcff6}
 .sky{position:relative;aspect-ratio:1.46;background:radial-gradient(ellipse at 26% 90%,#f6abce8a,transparent 50%),linear-gradient(#252449,#504a85 58%,#9f86c6);isolation:isolate;overflow:hidden}
-.stars{position:absolute;inset:0;background:url("night.svg") 0 0 / 100% 100%}
+.stars{position:absolute;inset:0;background:url("night.svg?v=2") 0 0 / 100% 100%}
 .moon{position:absolute;left:13%;top:14%;width:14%;aspect-ratio:1;background:#fff5cf;filter:drop-shadow(0 0 12px #fedaff);clip-path:polygon(33% 0,67% 0,67% 8%,46% 8%,46% 15%,36% 15%,36% 28%,30% 28%,30% 50%,36% 50%,36% 63%,46% 63%,46% 70%,59% 70%,59% 76%,82% 76%,82% 69%,93% 69%,93% 61%,100% 61%,100% 73%,93% 73%,93% 82%,82% 82%,82% 91%,69% 91%,69% 98%,31% 98%,31% 91%,18% 91%,18% 82%,10% 82%,10% 72%,3% 72%,3% 31%,10% 31%,10% 21%,18% 21%,18% 11%,33% 11%)}
-.city{position:absolute;left:0;right:0;bottom:0;height:33%;background:url("city.svg") center bottom/100% 100%}
+.city{position:absolute;left:0;right:0;bottom:0;height:33%;background:url("city.svg?v=2") center bottom/100% 100%}
 .story{display:grid;position:absolute;left:10%;top:44%;gap:5px;color:#fff}
 .story small{font:600 clamp(10px,1.1vw,14px) monospace;color:#ead8ff;letter-spacing:.06em}
 .story strong{font-size:clamp(16px,2vw,26px);letter-spacing:.05em}
