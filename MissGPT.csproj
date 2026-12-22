@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Lilac</RootNamespace>
+    <Version>2.0.0</Version>
+    <AssemblyTitle>GPT小姐</AssemblyTitle>
+    <Product>MissGPT</Product>
+    <Company>CaoWenzhao</Company>
+    <Description>白龙小姐的桌面小窝</Description>
+    <ApplicationManifest>src/app.manifest</ApplicationManifest>
+    <ApplicationIcon>assets/MissGPT.ico</ApplicationIcon>
+    <StartupObject>Lilac.Program</StartupObject>
+    <Deterministic>true</Deterministic>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <Prefer32Bit>false</Prefer32Bit>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" />
+    <None Include="LICENSE;ASSETS.md;THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="src/update-public.xml" LogicalName="update-public.xml" />
+    <EmbeddedResource Include="assets/cel.*">
+      <LogicalName>%(Filename)%(Extension)</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Runtime.Serialization" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+  </ItemGroup>
+</Project>

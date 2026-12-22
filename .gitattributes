@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.cs text
+*.ps1 text
+*.md text
+assets/cel.* binary
+*.ico binary
+*.png binary
+*.mp4 binary
+*.woff2 binary
