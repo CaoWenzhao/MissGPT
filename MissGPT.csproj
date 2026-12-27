@@ -7,7 +7,7 @@
     <EnableDefaultItems>false</EnableDefaultItems>
     <LangVersion>latest</LangVersion>
     <RootNamespace>Lilac</RootNamespace>
-    <Version>2.0.0</Version>
+    <Version>2.2.3</Version>
     <AssemblyTitle>GPT小姐</AssemblyTitle>
     <Product>MissGPT</Product>
     <Company>CaoWenzhao</Company>

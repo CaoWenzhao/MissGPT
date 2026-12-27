@@ -13,7 +13,7 @@ using Velopack;
 using Velopack.Locators;
 using Velopack.Sources;
 
-internal static class Checks
+internal static partial class Checks
 {
     private static void Require(bool value, string label)
     {
@@ -53,6 +53,69 @@ internal static class Checks
         return visible;
     }
 
+    // Compare the same pose, without an animation tick between layers. This
+    // catches geometry that disappears under the hair or clips at the screen.
+    private static int WingTop(Stage stage, Prefs prefs, bool peeking)
+    {
+        var image = Draw(stage);
+        int w = image.PixelWidth, h = image.PixelHeight;
+        var with = new int[w * h];
+        var without = new int[w * h];
+        image.CopyPixels(with, w * 4, 0);
+        prefs.ShowWings = false;
+        try { Draw(stage).CopyPixels(without, w * 4, 0); }
+        finally { prefs.ShowWings = true; }
+
+        int top = h, outer = 0, inner = 0;
+        for (int i = 0; i < with.Length; ++i)
+        {
+            if (((int)((uint)with[i] >> 24) - (int)((uint)without[i] >> 24)) < 68)
+                continue;
+            int x = prefs.Mirror ? w - 1 - i % w : i % w;
+            int y = i / w;
+            if (x < 2 || x >= w - 2 || y < 2 || y >= h - 2)
+                throw new InvalidOperationException("Clipped wing");
+            if (x < stage.EyeCenter.X * .25) outer++;
+            else inner++;
+            top = Math.Min(top, y);
+        }
+        if (outer < 700 || (peeking ? inner > 8 : inner < 700))
+            throw new InvalidOperationException($"Wing coverage: {outer}, {inner}");
+        return top;
+    }
+
+    private static void CheckWings(int level)
+    {
+        const double dt = 1.0 / 60;
+        var away = new Point(-350, 440);
+        foreach (bool peeking in new[] { false, true })
+        {
+            var cfg = new Prefs { Pixels = level, IdleMode = peeking ? 2 : 1, Mirror = level == 0 };
+            var pet = new Stage(cfg);
+            for (int f = 0; f < 120; f++) pet.Advance(dt, away, false);
+            int idle = WingTop(pet, cfg, peeking);
+            int peaks = 0;
+            bool raised = false;
+            pet.Pat(pet.TopHair, true);
+            if (peeking) pet.LetGo();
+            for (int f = 1; f <= 90; f++)
+            {
+                if (!peeking) pet.SlideHead(pet.TopHair);
+                pet.Advance(dt, peeking ? away : pet.TopHair, !peeking);
+                if (!raised && pet.WingBeat > .45) peaks++;
+                raised = pet.WingBeat > .45;
+                if ((f == 18 || f == 42) && WingTop(pet, cfg, peeking) > idle - 8)
+                    throw new InvalidOperationException("Wing stroke not visible");
+                if (f == 30 && WingTop(pet, cfg, peeking) < idle - 6)
+                    throw new InvalidOperationException("Wings did not settle between strokes");
+            }
+            Require(peaks == 2 && !pet.Greeting, peeking ? "two strokes on tap at edge" : "two strokes on sustained pat");
+            pet.LetGo();
+            pet.Pat(pet.Horn, true);
+            Require(!pet.Greeting, "horn touch stays distinct");
+        }
+    }
+
     private static void ExerciseScene(string output)
     {
         string[] cels = typeof(Stage).Assembly.GetManifestResourceNames().Where(s => s.StartsWith("cel.")).ToArray();
@@ -65,6 +128,7 @@ internal static class Checks
         }
         foreach (int level in new[] { 0, 1 })
         {
+            CheckWings(level);
             var stage = new Stage(new Prefs { Pixels = level, IdleMode = 1, Mirror = level == 0 });
             var dt = 1.0 / 60;
             for (int n = 0; n < 80; n++)
@@ -165,6 +229,13 @@ internal static class Checks
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             string images = args.Length > 1 ? Directory.CreateDirectory(args[1]).FullName : null;
             ExerciseScene(images);
+            FlightPaths();
+            FlightTurns();
+            ShortPickup();
+            WingRhythm();
+            TailMotion();
+            FlightWindow(false);
+            FlightWindow(true);
             if (args.Length > 0 && args[0] != "-")
                 CheckRelease(Path.GetFullPath(args[0]));
             return 0;

@@ -48,7 +48,7 @@ namespace Lilac
             // from the longer curious tilt when the cursor finally comes to rest.
             double pan = still ? Ink.Clamp((cursor.X - AX - centerShift) / 227, -1, 1) : 0;
             watchTurn = EaseTo(watchTurn, pan, still ? 5.7 : 8, dt);
-            bool continuous = ready && (nearHead || now - lastSeenAt < .51) || Frame == Beat.Soft || Frame == Beat.Horn || habit.Active;
+            bool continuous = ready && (Air.Returning || nearHead || now - lastSeenAt < .51) || Frame == Beat.Soft || Frame == Beat.Horn || habit.Active;
             eyeTracking = EaseTo(eyeTracking, continuous ? 1 : 0, continuous ? 25 : 8.4, dt);
             if (eyeTracking < .001)
                 eyeTracking = 0;

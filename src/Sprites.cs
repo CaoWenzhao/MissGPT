@@ -22,6 +22,7 @@ namespace Lilac
             if (setting == level)
                 return;
             cells.Clear();
+            readyCels = 0;
             irisL = null;
             irisR = null;
             settling = false;
@@ -36,7 +37,8 @@ namespace Lilac
                 return img;
             // The long flounce hangs at about a third of the source scale.
             // Prefilter its fine outline once, before it bends or lifts.
-            double spacing = name == "rig-snow-ruffle" ? pitch * 2.18 : pitch;
+            double spacing = name == "rig-snow-ruffle" ? pitch * 2.18 :
+                name.StartsWith("snow/slipper", StringComparison.Ordinal) ? pitch * .72 : pitch;
             int w = (int)Math.Round(rect.Width / spacing), h = (int)Math.Round(rect.Height / spacing);
             img = Ink.Render(w, h, delegate (DrawingContext d)
             {

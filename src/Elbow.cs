@@ -38,6 +38,20 @@ namespace Lilac
             armL.Hand += release * .55;
             armR.Hand -= release * .45;
         }
+        // A planar two-link solve can change which side of the wrist the
+        // elbow occupies when the forearm turns towards the viewer. Carry
+        // the crease around the wrist on an authored arc through that turn.
+        static Vector AirCrease(Arm a, bool right, Vector wrist, Vector guide)
+        {
+            double side = right ? 1 : -1;
+            double lead = E(a.Reach), trail = E(-a.Reach);
+            double outwards = 76 - 151 * lead - 159 * trail + 32 * Arch(trail);
+            double bend = 23 + 52 * lead + 32 * Arch(lead)
+                - 86 * trail - 34 * Arch(trail);
+            var lifted = wrist + new Vector(side * outwards, bend);
+            double free = E((a.Floating - .16) / .59);
+            return guide + (lifted - guide) * free;
+        }
         void FitElbow(ref Arm a, bool right)
         {
             double side = right ? 1 : -1;
@@ -54,6 +68,19 @@ namespace Lilac
             {
                 Vector wrist = (Join(a, right) - a.Shoulder) / unit;
                 Vector joint = InsideReach(guide, upper, 20);
+                if (a.Floating > .001)
+                {
+                    joint = AirCrease(a, right, wrist, joint);
+                    // Allow foreshortening while still enforcing both maximum
+                    // bone lengths. There is no division by a vanishing span.
+                    for (int n = 0; n < 3; n++)
+                    {
+                        joint = InsideReach(joint, upper, n == 0 ? 16 : 1);
+                        joint = wrist + InsideReach(joint - wrist, lower, n == 0 ? 16 : 1);
+                    }
+                    a.Elbow = Move(saved, a.Shoulder + joint * unit, weight);
+                    continue;
+                }
                 // Keep the relaxed crease exactly where the source plate puts it.
                 double opening = E((103 - (joint - wrist).Length) / 81);
                 double reachBack = E((wrist.Y - 22) / 96);

@@ -86,7 +86,7 @@ namespace Lilac
         // or when the next automatic edge walk is already due.
         void IdleHands(double dt)
         {
-            bool free = Frame == Beat.Watch && !UsingSpace && !petting && !Near && cfg.IdleMode != 2;
+            bool free = !Air.Active && Frame == Beat.Watch && !UsingSpace && !petting && !Near && cfg.IdleMode != 2;
             if (!habit.Active)
             {
                 if (!free || now < nextHabit || now - lastAttention < 10 || edge > 0 || switching || snug > .01)

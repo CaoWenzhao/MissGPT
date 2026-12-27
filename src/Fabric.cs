@@ -11,6 +11,9 @@ namespace Lilac
         // mark the waist seam, lapel and skirt panels on each garment. The back
         // follows the pelvis; the front panel clears each knee independently.
         const int ClothCols = 36, ClothRows = 24;
+        const int BodiceRows = 10;
+        readonly PaintedCells bodiceCells = new PaintedCells(ClothCols, BodiceRows, true);
+        readonly PaintedCells skirtCells = new PaintedCells(ClothCols, ClothRows - BodiceRows, true);
         readonly Vertex[] cloth = new Vertex[(ClothRows + 1) * (ClothCols + 1)];
         SpriteMask pattern;
         WriteableBitmap clothFrame, clothNext;
@@ -28,6 +31,8 @@ namespace Lilac
             double stand = 1 - E((fold - .045) / .385);
             double angle = Ink.Clamp((chestX - hipsX) / Math.Max(110, hipsY - chestY), -.42, .45);
             double yaw = L(-(lean * .25 + fling * .14) * (1 - fold), -.45 * angle - .035 * fling, stand);
+            if (p.Air != null)
+                yaw -= .27 * p.Air.Weight * p.Air.Facing;
             standingCloth = stand;
             torsoSlope = Ink.Clamp(.37 * angle + .04 * fling, -.122, .156) * stand;
             snCloth = Math.Sin(yaw);
@@ -55,14 +60,9 @@ namespace Lilac
                 y0 + length * slope - reach * 14 * unit);
         }
 
-        void Fabric(DrawingContext d)
+        void FitGown(int level)
         {
-            var bounds = snowPattern;
-            var tile = sprites.Plate("rig-snow-gown", bounds);
-            if (pattern == null || pattern.Tile != tile)
-                pattern = new SpriteMask(tile, bounds);
-            var texture = pattern;
-            int w = cfg.Pixels == 1 ? 202 : 260, h = cfg.Pixels == 1 ? 171 : 220;
+            int w = level == 1 ? 202 : 260, h = level == 1 ? 171 : 220;
             gownW = w;
             gownH = h;
             if (clothFrame == null || clothFrame.PixelWidth != w)
@@ -71,8 +71,19 @@ namespace Lilac
                 clothNext = new WriteableBitmap(w, h, 96, 96, PixelFormats.Pbgra32, null);
                 clothPixels = new int[w * h];
             }
+        }
+        void Fabric(DrawingContext d)
+        {
+            var bounds = snowPattern;
+            var tile = sprites.Plate("rig-snow-gown", bounds);
+            if (pattern == null || pattern.Tile != tile)
+                pattern = new SpriteMask(tile, bounds);
+            var texture = pattern;
+            FitGown(cfg.Pixels);
+            int w = gownW, h = gownH;
             Array.Clear(clothPixels, 0, clothPixels.Length);
-            clothBox = new Rect(rootX - 624, rootY + 5, 1036, 836);
+            double mid = p.Air == null ? rootX - 106 : L(rootX - 106, .80 * hemX + .20 * chestX, p.Air.Weight);
+            clothBox = new Rect(mid - 518, rootY + 5, 1036, 836);
             double xScale = texture.Tile.PixelWidth / bounds.Width, yScale = texture.Tile.PixelHeight / bounds.Height;
             double stand = standingCloth, fall = Ink.Clamp(capeLag * .0012, -.048, .048) * stand;
             double gather = contactKnee;
@@ -88,7 +99,7 @@ namespace Lilac
             for (int pass = 0; pass < 2; pass++)
             {
                 bool upper = pass == 0;
-                int rows = upper ? 10 : ClothRows - 10;
+                int rows = upper ? BodiceRows : ClothRows - BodiceRows;
                 for (int row = 0; row <= rows; row++)
                 {
                     double v = row / (double)rows;
@@ -104,6 +115,8 @@ namespace Lilac
                     double x0 = L(waistX, hemX, t) - .47 * waistBend * weight;
                     double y0 = L(waistY, hemY + 5 * unit, t);
                     double slope = L(.138 * lean * (1 - fold) + .051 * fling, L(.67 * torsoSlope, .28 * torsoSlope - fall, E(t)), stand);
+                    if (p.Air != null)
+                        slope += p.Air.Weight * E(t) * (.142 * p.Air.Trail + .048 * p.Air.Beat * p.Air.Bank);
                     // Keep the first row on the same tilted belt as the torso.
                     // Carry that tangent just into the pleats, then let go.
                     if (!upper && stand < 1 && t < .29)
@@ -145,14 +158,11 @@ namespace Lilac
                         cloth[row * count + col] = a;
                     }
                 }
-                for (int row = 0; row < rows; row++)
+                var cells = upper ? bodiceCells : skirtCells;
+                foreach (int a in cells.Visible(cloth, texture.Pixels, tile.PixelWidth, tile.PixelHeight))
                 {
-                    for (int col = 0; col < ClothCols; col++)
-                    {
-                        int a = row * count + col;
-                        StrandRig.Tri(cloth[a], cloth[a + 1], cloth[a + count], texture.Pixels, clothPixels, w, h, tile.PixelWidth, tile.PixelHeight, coverage);
-                        StrandRig.Tri(cloth[a + 1], cloth[a + 1 + count], cloth[a + count], texture.Pixels, clothPixels, w, h, tile.PixelWidth, tile.PixelHeight, coverage);
-                    }
+                    StrandRig.Tri(cloth[a], cloth[a + 1], cloth[a + count], texture.Pixels, clothPixels, w, h, tile.PixelWidth, tile.PixelHeight, coverage);
+                    StrandRig.Tri(cloth[a + 1], cloth[a + 1 + count], cloth[a + count], texture.Pixels, clothPixels, w, h, tile.PixelWidth, tile.PixelHeight, coverage);
                 }
             }
             var prev = clothFrame;

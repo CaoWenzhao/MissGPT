@@ -111,6 +111,8 @@ namespace Lilac
         public int X = int.MinValue, Y = int.MinValue, Percent = 20, Tongue = 100;
         public bool OnTop = true, AutoHide = true, HoverOnly = true, Mirror = false;
         public int IdleMode = 0, Pixels = 1;
+        public bool ShowWings = true;
+        public bool ShowTail = true;
         public bool CheckUpdates = true;
         public int LastCheckDay = 0;
         public static Prefs Load()

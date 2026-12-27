@@ -72,7 +72,7 @@ namespace Lilac
         Desk.XY downMouse;
         // Pressing the icon is reversible. Start the drag only after the
         // pointer has crossed the system's threshold in physical pixels.
-        bool pendingGrip, endingGesture;
+        bool pendingGrip, endingGesture, homePress;
         Point gripPress;
         int dragWidth, dragHeight;
         int cornerX, cornerY;
@@ -128,6 +128,7 @@ namespace Lilac
             Closed += delegate
             {
                 shut = true;
+                EndFlightClicks();
                 StopUpdates();
                 SetRendering(false);
                 loop.Stop();
@@ -180,6 +181,7 @@ namespace Lilac
         {
             if (shut || Desk.H(this) == IntPtr.Zero)
                 return;
+            EndFlightClicks();
             var mon = reset || Config.X == int.MinValue ? Forms.Screen.PrimaryScreen : Forms.Screen.FromPoint(new System.Drawing.Point(Config.X, Config.Y));
             var area = mon.WorkingArea;
             int px = Math.Min((int)(area.Width * Stage.H / Stage.W * .94), Math.Max(130, (int)Math.Round(mon.Bounds.Height * Config.Percent * .01)));
@@ -188,13 +190,17 @@ namespace Lilac
             cornerY = area.Bottom - px;
             basePixelsW = pw;
             basePixelsH = px;
+            PrepareDock(new Rect(area.X, area.Y, area.Width, area.Height));
             Pet.AvailableSky = Math.Min(Stage.Sky, Math.Max(176, (area.Height - px) * Stage.H / px));
             CloseGripLayer();
             double dpi = Desk.Ratio(this);
             Width = basePixelsW / dpi;
             Height = basePixelsH / dpi;
             UpdateLayout();
-            Desk.Move(this, cornerX, cornerY);
+            if (Pet.Air.Active)
+                Desk.Move(this, (int)Math.Round(Pet.Air.Position.X), (int)Math.Round(Pet.Air.Position.Y));
+            else
+                Desk.Move(this, cornerX, cornerY);
             FitGrip();
             Pet.InvalidateVisual();
             if (!test)
@@ -220,30 +226,44 @@ namespace Lilac
             double dy = (y - box.T) * Stage.H / Math.Max(1, box.B - box.T);
             return new Point(Config.Mirror ? Stage.W - dx : dx, dy);
         }
-        // Animate on WPF's composition clock. A fixed 16 ms DispatcherTimer can
-        // miss the next presentation by a millisecond, adding a whole extra frame.
-        // Keep only a low-frequency watchdog when the renderer is active.
+        FlightClock flightClock;
+        bool clockUnavailable;
+
+        // Use one source at a time. Keep the existing low-frequency watchdog
+        // for both clocks and no periodic flight work at all when grounded.
         void SetRendering(bool active)
         {
-            if (active == synced)
-                return;
+            bool flying = active && Pet.Air.Active && !clockUnavailable;
+            if (active == synced && flying == (flightClock != null)) return;
+            if (flightClock != null)
+            {
+                flightClock.Dispose();
+                flightClock = null;
+            }
+            else if (synced)
+                CompositionTarget.Rendering -= PaintFrame;
             synced = active;
             lastComposed = assistUntil = 0;
+            lastPresentation = -1;
             fromTimer = false;
-            if (!active)
-                pacing = new FramePacing();
-            if (active)
+            pacing = default;
+            if (!active) return;
+            if (flying)
             {
-                lastPresentation = -1;
-                CompositionTarget.Rendering += PaintFrame;
+                flightClock = FlightClock.Start(Dispatcher, AdvanceFlight);
+                if (flightClock != null) return;
+                clockUnavailable = true;
             }
-            else
-                CompositionTarget.Rendering -= PaintFrame;
+            CompositionTarget.Rendering += PaintFrame;
+        }
+        void AdvanceFlight()
+        {
+            Update(this, EventArgs.Empty);
         }
         void PaintFrame(object sender, EventArgs e)
         {
             long tick = ((RenderingEventArgs)e).RenderingTime.Ticks;
-            if (tick == lastPresentation || !synced || shut)
+            if (tick == lastPresentation || !synced || flightClock != null || shut)
                 return;
             lastPresentation = tick;
             double clock = watch.Elapsed.TotalSeconds;
@@ -263,7 +283,11 @@ namespace Lilac
         {
             if (shut)
                 return;
-            if (sender == loop && synced)
+            if (flightClock != null)
+            {
+                if (watch.Elapsed.TotalSeconds - since < (sender == loop ? .046 : .0108)) return;
+            }
+            else if (sender == loop && synced)
             {
                 double sample = watch.Elapsed.TotalSeconds;
                 if (sample - since < (sample < assistUntil ? .014 : .048))
@@ -282,13 +306,22 @@ namespace Lilac
                     ApplyVisibility();
                 }
             }
-            if (away || hiddenByFullscreen || OpenMenu)
+            if (away || hiddenByFullscreen || (OpenMenu && !Pet.Air.Active))
             {
                 SetRendering(false);
                 loop.Interval = TimeSpan.FromMilliseconds(220);
                 return;
             }
             var pt = Desk.Cursor();
+            if (liftCandidate && IsMouseCaptured && Mouse.LeftButton == MouseButtonState.Pressed)
+                TryLift(pt);
+            bool casual = synced && !pendingGrip && !choosingCorner && !Pet.UsingSpace &&
+                (Pet.Frame == Beat.Watch || Pet.Frame == Beat.Soft || Pet.Frame == Beat.Horn);
+            // A late UI wake must not skip the entire toe contact or the
+            // fastest half of a downstroke. Normal frame times pass through.
+            if (Pet.Air.Active) dt = Math.Min(dt, .057);
+            double elapsed = pacing.Tick(dt, casual);
+            FlyStep(pt, elapsed, IsMouseCaptured);
             Point p = ToPet(pt.X, pt.Y);
             // A delayed button-up may still be queued after the physical
             // button has risen. Never turn that pointer sample into a drag.
@@ -297,13 +330,19 @@ namespace Lilac
             bool over = !pass && p.X > -135 && p.X < Stage.W + 65 && p.Y > -140 && p.Y < Stage.H + 70;
             if (pass)
                 p = new Point(-950, 220);
-            bool casual = synced && !pendingGrip && !choosingCorner && !Pet.UsingSpace &&
-                (Pet.Frame == Beat.Watch || Pet.Frame == Beat.Soft || Pet.Frame == Beat.Horn);
-            Pet.Advance(pacing.Tick(dt, casual), p, over || pendingGrip);
+            if (Pet.Air.Returning)
+                p = ToPet((int)Pet.Air.Aim.X, (int)Pet.Air.Aim.Y);
+            Pet.Advance(elapsed, p, over || pendingGrip);
+            // Each flight tick has already moved the native window. Record
+            // the pose in this same dispatcher turn, before another tick
+            // can move the window again and supersede the pending drawing.
+            if (flightClock != null && IsVisible)
+                Pet.UpdateLayout();
+            if (!test) TrackFlightClicks(pt);
             FitGrip();
             if (over || hovered || IsMouseCaptured)
             {
-                Cursor = choosingCorner ? Cursors.SizeWE : Pet.Pulling ? Cursors.Hand : Pet.OverGrip(p) ? Cursors.Hand :
+                Cursor = Pet.Air.Held ? Cursors.SizeAll : choosingCorner ? Cursors.SizeWE : Pet.Pulling ? Cursors.Hand : Pet.OverGrip(p) ? Cursors.Hand :
                     Pet.IsHead(p) ? Cursors.Hand : Cursors.Arrow;
             }
             hovered = over;
@@ -314,7 +353,7 @@ namespace Lilac
         }
         void OnWheel(object sender, MouseWheelEventArgs e)
         {
-            if (pass || pendingGrip || choosingCorner || Pet.UsingSpace)
+            if (pass || pendingGrip || choosingCorner || Pet.UsingSpace || Pet.Air.Held || Pet.Air.Returning)
                 return;
             Resize(Config.Percent + (e.Delta < 0 ? -2 : 2));
             e.Handled = true;
@@ -323,30 +362,56 @@ namespace Lilac
         {
             if (pass || OpenMenu)
                 return;
-            var pt = Desk.Cursor();
-            if (e.ChangedButton == MouseButton.Middle)
+            if (homePress)
+            {
+                e.Handled = true;
                 return;
+            }
             if (e.ChangedButton == MouseButton.Right)
             {
-                CancelHands();
-                Pop(pt.X, pt.Y);
+                if (!RightClickHome())
+                {
+                    var pt = Desk.Cursor();
+                    CancelHands();
+                    Pop(pt.X, pt.Y);
+                }
                 e.Handled = true;
                 return;
             }
             if (e.ChangedButton != MouseButton.Left)
                 return;
+            BeginPress(Desk.Cursor());
+            if (!CaptureMouse())
+                CancelHands();
+            e.Handled = true;
+        }
+        // A routed press still needs its button-up. A click in the enlarged
+        // area is paired by FlightClicks before it reaches this window.
+        internal bool RightClickHome(bool routed = true)
+        {
+            if (!Pet.Air.Active) return false;
+            // Preserve the lift phase so a very short pickup can be set
+            // down gently. Releasing the drag first would launch her.
+            ReturnHome();
+            CancelHands(routed || IsMouseCaptured);
+            return true;
+        }
+        internal void BeginPress(Desk.XY pt)
+        {
             Point p = ToPet(pt.X, pt.Y);
             downMouse = pt;
             choosingCorner = false;
             pendingGrip = Pet.OverGrip(p);
             double dpi = Desk.Ratio(this);
+            liftFromHead = Pet.IsHead(p);
+            liftCandidate = !pendingGrip && Pet.CanLift;
             dragWidth = Math.Max(3, (int)Math.Ceiling(dpi * SystemParameters.MinimumHorizontalDragDistance));
             dragHeight = Math.Max(3, (int)Math.Ceiling(dpi * SystemParameters.MinimumVerticalDragDistance));
             if (pendingGrip)
                 gripPress = p;
-            else if (Pet.IsHead(p))
+            else if (liftFromHead)
                 Pet.Pat(p, true);
-            else if (!Pet.UsingSpace)
+            else if (!Pet.UsingSpace && !Pet.Air.Active)
             {
                 choosingCorner = true;
                 Cursor = Cursors.SizeWE;
@@ -356,9 +421,6 @@ namespace Lilac
                 since = watch.Elapsed.TotalSeconds;
                 SetRendering(true);
             }
-            if (!CaptureMouse())
-                CancelHands();
-            e.Handled = true;
         }
         internal void BeginGripIfMoved(Desk.XY pt)
         {
@@ -378,16 +440,16 @@ namespace Lilac
         }
         void OnSlide(object sender, MouseEventArgs e)
         {
-            if (!IsMouseCaptured || pass)
+            if (!IsMouseCaptured || pass || homePress)
                 return;
-            if (choosingCorner)
+            if (e.LeftButton != MouseButtonState.Pressed)
+                return;
+            var pt = Desk.Cursor();
+            if (TryLift(pt) || choosingCorner)
             {
                 e.Handled = true;
                 return;
             }
-            if (e.LeftButton != MouseButtonState.Pressed)
-                return;
-            var pt = Desk.Cursor();
             if (pendingGrip)
             {
                 BeginGripIfMoved(pt);
@@ -403,16 +465,35 @@ namespace Lilac
         }
         void OnRelease(object sender, MouseButtonEventArgs e)
         {
+            // A non-activating window may be denied capture. Still handle
+            // the matching right release if it reaches us during the return.
+            if (homePress || (e.ChangedButton == MouseButton.Right && Pet.Air.Returning))
+            {
+                // She can already have left the pointer. Consume both ups
+                // in either order without leaking a menu to the desktop.
+                if (homePress && e.LeftButton == MouseButtonState.Released && e.RightButton == MouseButtonState.Released)
+                    CancelHands();
+                e.Handled = true;
+                return;
+            }
             if (e.ChangedButton != MouseButton.Left)
                 return;
-            var pt = Desk.Cursor();
-            bool select = choosingCorner && IsMouseCaptured && !pass && !OpenMenu;
+            EndPress(Desk.Cursor(), IsMouseCaptured);
+            e.Handled = true;
+        }
+        internal void EndPress(Desk.XY pt, bool captured)
+        {
+            if (captured && TryLift(pt))
+                Pet.Air.Release(ScreenPoint(pt));
+            bool select = choosingCorner && captured && !pass && !OpenMenu;
             if (Pet.Pulling)
                 Pet.Pull(ToPet(pt.X, pt.Y));
             CancelHands();
             if (select)
                 ChooseCorner(pt);
-            e.Handled = true;
+            // A quick right tap after dropping her may precede the
+            // first follow tick. Use the last carried pose in the gap.
+            if (!test && Pet.Air.Following) TrackFlightClicks(pt);
         }
         // A skirt drag selects a destination, never a free window position.
         // Only a real mouse-up commits it. Losing capture leaves the pet at home.
@@ -430,20 +511,23 @@ namespace Lilac
             Dock(false);
             Save();
         }
-        void CancelHands()
+        void CancelHands(bool untilButtonsUp = false)
         {
             if (endingGesture)
                 return;
             endingGesture = true;
-            if (choosingCorner)
+            if (choosingCorner || Pet.Air.Active || untilButtonsUp)
                 Cursor = Cursors.Arrow;
-            choosingCorner = false;
+            liftCandidate = choosingCorner = false;
+            if (Pet.Air.Held)
+                Pet.Air.Release(ScreenPoint(Desk.Cursor()), false);
             if (!pendingGrip)
                 Pet.LetGo();
             if (Pet.Expanded && !Pet.UsingSpace)
                 CloseGripLayer();
             pendingGrip = false;
-            if (IsMouseCaptured)
+            homePress = untilButtonsUp && (IsMouseCaptured || (IsVisible && CaptureMouse()));
+            if (!homePress && IsMouseCaptured)
                 ReleaseMouseCapture();
             endingGesture = false;
         }
@@ -456,6 +540,7 @@ namespace Lilac
         {
             if (away || hiddenByFullscreen)
             {
+                EndFlightClicks();
                 CloseGripLayer();
                 if (IsVisible)
                     Hide();
@@ -473,15 +558,18 @@ namespace Lilac
             if (shut || (!away && !hiddenByFullscreen && !pass && IsVisible))
                 return;
             away = hiddenByFullscreen = pass = false;
-            Desk.NoActivate(this, false);
+            Desk.NoActivate(this, crossing);
             ApplyVisibility();
         }
         internal void Through(bool value)
         {
             pass = value;
-            Desk.NoActivate(this, pass);
+            Desk.NoActivate(this, pass || crossing);
             if (value)
+            {
+                EndFlightClicks();
                 CancelHands();
+            }
             ApplyVisibility();
         }
     }

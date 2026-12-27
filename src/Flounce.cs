@@ -10,6 +10,8 @@ namespace Lilac
         // the elbow and the lower folds hang from it. Keep the painted silk
         // and all its hems continuous, even through an interrupted reach.
         const int FanCols = 6, FanRows = 28;
+        readonly PaintedCells flounceL = new PaintedCells(FanCols, FanRows);
+        readonly PaintedCells flounceR = new PaintedCells(FanCols, FanRows);
         readonly Vertex[] fan = new Vertex[(FanCols + 1) * (FanRows + 1)];
         int[] silkPixels;
         Point fallL, fallR;
@@ -152,13 +154,12 @@ namespace Lilac
                 silkPixels = new int[loomW * loomH];
             else
                 Array.Clear(silkPixels, 0, silkPixels.Length);
-            for (int j = 0; j < FanRows; j++)
-                for (int i = 0; i < FanCols; i++)
-                {
-                    int q = j * stride + i;
-                    StrandRig.Tri(fan[q], fan[q + 1], fan[q + stride], texture.Pixels, silkPixels, loomW, loomH, w, h);
-                    StrandRig.Tri(fan[q + 1], fan[q + stride + 1], fan[q + stride], texture.Pixels, silkPixels, loomW, loomH, w, h);
-                }
+            var cells = right ? flounceR : flounceL;
+            foreach (int q in cells.Visible(fan, texture.Pixels, w, h))
+            {
+                StrandRig.Tri(fan[q], fan[q + 1], fan[q + stride], texture.Pixels, silkPixels, loomW, loomH, w, h);
+                StrandRig.Tri(fan[q + 1], fan[q + stride + 1], fan[q + stride], texture.Pixels, silkPixels, loomW, loomH, w, h);
+            }
             int k = (int)(256 * Ink.Clamp(opacity));
             xMin = Math.Max(0, xMin);
             xMax = Math.Min(loomW, xMax);

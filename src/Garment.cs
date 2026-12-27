@@ -57,6 +57,11 @@ namespace Lilac
         {
             var f = right ? footR : footL;
             double angle = right ? cuffRight : cuffLeft;
+            if (p.Air != null && p.Air.Feet > .002)
+            {
+                (right ? shoeR : shoeL).Draw(d, this, right, f, angle);
+                return;
+            }
             double x = ShoeCentre(right);
             // Use the same painted sock, inset and ankle in all poses.
             // The shin is concealed under the skirt. Drawing another outline
@@ -78,6 +83,15 @@ namespace Lilac
             double bottom = Math.Min(floor - 7, hemY + (69 - 39 * fold) * unit);
             double top = hipsY - 12 * unit;
             var m = new Matrix(scale, 0, (hemX - hipsX) / 437, (bottom - top) / 437, hipsX, top);
+            if (p.Air != null)
+            {
+                double a = p.Air.Weight;
+                double q = p.Air.Trail * a;
+                m.M11 *= 1 - .085 * a - .12 * q * q;
+                m.M12 += .143 * q;
+                m.M21 -= .036 * q;
+                m.M22 -= .044 * a;
+            }
             d.PushTransform(new MatrixTransform(m));
             d.DrawImage(layer.Tile, layer.Bounds);
             d.Pop();

@@ -16,7 +16,8 @@ async function changePose(index) {
     button.setAttribute("aria-pressed", String(index === i));
     poses[i].hidden = index !== i;
   });
-  story.querySelector("small").textContent = "0" + (index + 1) + " / 03";
+  const twoDigits = n => String(n).padStart(2, "0");
+  story.querySelector("small").textContent = twoDigits(index + 1) + " / " + twoDigits(poses.length);
   story.querySelector("strong").textContent = buttons[index].dataset.title;
 }
 

@@ -23,6 +23,17 @@ namespace Lilac
                 return bits.Count;
             }
         }
+        // A single little heart and its glint clear the fringe on either
+        // side of the pointer. Visible even on the smallest desktop setting.
+        internal void BrowTouch(Point brow, bool mirrored)
+        {
+            // A Windows pointer still slopes to the right at the left dock.
+            double direction = mirrored ? -1 : 1;
+            bits.Add(new Bit { At = brow + new Vector(-29 * direction, -20), Velocity = new Vector(-131 * direction, -212),
+                Life = .62, Radius = 23, Spin = -49 * direction, Kind = 0, Color = "F26F97" });
+            bits.Add(new Bit { At = brow + new Vector(31 * direction, -25), Velocity = new Vector(165 * direction, -282),
+                Life = .48, Radius = 21, Angle = 2, Spin = 86 * direction, Kind = 1, Color = "F9B843" });
+        }
         public void Scatter(Point source, int quantity, int kind)
         {
             for (int i = 0; i < quantity; i++)

@@ -7,6 +7,8 @@ namespace Lilac
     internal struct Posture
     {
         internal Point Eyes;
+        internal Flight Air;
+        internal double AirOrigin;
         internal double Edge, LookY, FocusX, Wide, Wonder;
         internal string EdgeFace;
         internal double Roll, AtWall, Lean, Depth, Wobble, Foot, WalkCycle,
@@ -196,6 +198,8 @@ namespace Lilac
             if (p.Edge > 0)
                 EdgeFeet(p.Edge, p.LaunchX);
             ReplantFeet();
+            if (p.Air != null)
+                FlyingFeet(p.Air);
 
             // Take the sideways load through the rib cage and pelvis. The knees
             // remain over the planted shoes until the sitting pose takes over.
@@ -253,6 +257,8 @@ namespace Lilac
                 hemX = L(hemX, hem.X, p.Bind);
                 hemY = L(hemY, hem.Y, p.Bind);
             }
+            if (p.Air != null)
+                FlyingCloth(p.Air);
         }
         internal void Prepare()
         {
@@ -297,7 +303,7 @@ namespace Lilac
             var head = hair.Surface(sprites.RigidPart(0));
             bangs = new RigidSurface(head, skull);
             d.PushTransform(new MatrixTransform(skull));
-            if (p.Edge > 0)
+            if (p.Edge > 0 || p.Air != null)
                 sprites.EdgeExpression(d, p);
             else
             {

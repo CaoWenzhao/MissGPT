@@ -11,25 +11,33 @@ namespace Lilac
         // Constrain the long hair at the nape in skull coordinates. The ends
         // lag the shoulders, clear the edge and pool just above the floor.
         const int HairCols = 14, HairRows = 23;
+        readonly PaintedCells hairCells = new PaintedCells(HairCols, HairRows);
         readonly Vertex[] strands = new Vertex[(HairCols + 1) * (HairRows + 1)];
         WriteableBitmap rearImage, rearNext;
         Task rasterHair;
         int[] rearPixels;
-        void DrawRear(DrawingContext d)
+        internal void FitHair(int level)
         {
-            SpriteMask texture = sprites.RigidPart(2);
-            int w = cfg.Pixels == 1 ? 229 : 297, h = cfg.Pixels == 1 ? 218 : 280;
+            int w = level == 1 ? 229 : 297, h = level == 1 ? 218 : 280;
             rearW = w;
             rearH = h;
-            int sw = texture.Tile.PixelWidth, sh = texture.Tile.PixelHeight;
             if (rearImage == null || rearImage.PixelWidth != w)
             {
                 rearImage = new WriteableBitmap(w, h, 96, 96, PixelFormats.Pbgra32, null);
                 rearNext = new WriteableBitmap(w, h, 96, 96, PixelFormats.Pbgra32, null);
                 rearPixels = new int[w * h];
             }
+        }
+        void DrawRear(DrawingContext d)
+        {
+            SpriteMask texture = sprites.RigidPart(2);
+            FitHair(cfg.Pixels);
+            int w = rearW, h = rearH;
+            int sw = texture.Tile.PixelWidth, sh = texture.Tile.PixelHeight;
             Array.Clear(rearPixels, 0, rearPixels.Length);
             double bx = rootX - 741, by = rootY - 235;
+            if (p.Air != null)
+                bx += p.Air.Weight * (60 - 301 * p.Air.Wind);
             var box = rearBox = new Rect(bx, by, 1363, 1137);
             // The tips finish their fall after the last foot lands. The hair
             // at the temple and the locks against the wall stay constrained.
@@ -77,6 +85,27 @@ namespace Lilac
                         x = L(x, atRest.X, p.Bind);
                         y = L(y, atRest.Y, p.Bind);
                     }
+                    if (p.Air != null)
+                    {
+                        var air = p.Air;
+                        y += 8.5 * air.Lilt * gravity;
+                        x -= 5 * air.Drop * gravity;
+                        double flow = air.Weight * E((v - 555) / 748);
+                        double wave = Math.Sin(air.PhaseAngle - 1.19 - 1.64 * fall + .52 * side);
+                        double wind = L(air.Bank, air.Wind, E(fall));
+                        double draft = .5 + .5 * wind * -side;
+                        // Combed at the roots, free at the ends. A turn
+                        // propagates outwards rather than hinging the whole wig.
+                        double trailing = E(wind) * E(-side);
+                        x += flow * (-190 * wind - 60 * air.Trail + 25 * side + 32 * trailing +
+                            17 * Math.Sin(3.72 * air.Time - 2.9 * fall + side) + 8 * wave * side);
+                        // Lift only the loose ends on the trailing side of
+                        // a fast turn, opening a little daylight above the tail.
+                        double liftEnds = 67 * E(-wind * side) * E(fall);
+                        y += flow * (-52 - liftEnds + 31 * air.Climb - (76 + 99 * draft) * wind * wind
+                            + 35 * trailing
+                            + 17 * wave + 19 * side * Math.Sin(air.Time * 3.23 - 2 * fall));
+                    }
                     y = Math.Min(floor - 1, y);
                     strands[row * (HairCols + 1) + k] = new Vertex
                     {
@@ -106,13 +135,12 @@ namespace Lilac
         void RasterHair(int[] src, int w, int h, int sw, int sh)
         {
             int stride = HairCols + 1;
-            for (int row = 0; row < HairRows; row++)
-                for (int i = 0; i < HairCols; i++)
-                {
-                    int a = row * stride + i, b = a + stride;
-                    StrandRig.Tri(strands[a], strands[a + 1], strands[b], src, rearPixels, w, h, sw, sh);
-                    StrandRig.Tri(strands[b], strands[a + 1], strands[b + 1], src, rearPixels, w, h, sw, sh);
-                }
+            foreach (int a in hairCells.Visible(strands, src, sw, sh))
+            {
+                int b = a + stride;
+                StrandRig.Tri(strands[a], strands[a + 1], strands[b], src, rearPixels, w, h, sw, sh);
+                StrandRig.Tri(strands[b], strands[a + 1], strands[b + 1], src, rearPixels, w, h, sw, sh);
+            }
         }
         void FinishHair()
         {

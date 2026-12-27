@@ -8,7 +8,7 @@ namespace Lilac
     {
         // Make the painted folds and hand cutouts once. Their local colour
         // samples are allowed to be denser than the final garment grid.
-        readonly SpriteMask[] cuffs = new SpriteMask[21];
+        readonly SpriteMask[] cuffs = new SpriteMask[23];
         internal SpriteMask CuffCell(int index, Rect region, Action<DrawingContext> draw)
         {
             if (cuffs[index] != null)
@@ -168,10 +168,10 @@ namespace Lilac
                 }
             }
         }
-        void Weave()
+        void FitSleeves(int level)
         {
-            loomW = cfg.Pixels == 1 ? 171 : 237;
-            loomH = cfg.Pixels == 1 ? 138 : 191;
+            loomW = level == 1 ? 171 : 237;
+            loomH = level == 1 ? 138 : 191;
             int height = (loomH + 2 * Gutter) * 2;
             if (sleeveImage == null || sleeveImage.PixelWidth != loomW)
             {
@@ -179,8 +179,12 @@ namespace Lilac
                 sleeveSpare = new WriteableBitmap(loomW, height, 96, 96, PixelFormats.Pbgra32, null);
                 sleevePixels = new int[loomW * height];
             }
-            else
-                Array.Clear(sleevePixels, 0, sleevePixels.Length);
+        }
+        void Weave()
+        {
+            FitSleeves(cfg.Pixels);
+            int height = sleeveImage.PixelHeight;
+            Array.Clear(sleevePixels, 0, sleevePixels.Length);
             sleeveBox = new Rect(chestX - 570 * unit, chestY - 240 * unit, 1140 * unit, 916 * unit);
             plane = 0;
             Upper(true);

@@ -6,13 +6,25 @@ namespace Lilac
 {
     internal sealed partial class Stage
     {
-        double smile, shyness;
+        double smile, shyness, landedAt = -10;
+        double AtEase => Ease((now - landedAt - .154) / .235) * (1 - Ease((now - landedAt - .613) / .376));
+        void Arrival()
+        {
+            // Give the last weight shift a small, open-eyed response. A
+            // short accidental pickup or a new gesture gets no extra cue.
+            if (Frame != Beat.Watch || UsingSpace || petting || Air.Active && !Air.Returning)
+                landedAt = -10;
+            else if (Air.SinceLanding >= 0)
+                landedAt = now - Air.SinceLanding;
+        }
         void Respond(double dt)
         {
             bool smiling = Frame == Beat.Soft && !touchedCurl;
             double linger = petting ? 1 : Ease((touchUntil - now) / .34);
             double age = now - touchBegin;
             double goal = smiling ? linger * Ease((age - (comfort ? .145 : .09)) / (comfort ? .25 : .215)) : 0;
+            goal = Math.Max(goal, Math.Max(.92 * Air.Nestle, .49 * Air.Withdraw));
+            goal = Math.Max(goal, .56 * AtEase);
             smile += Ink.Clamp(goal - smile, -dt * 4.9, dt * 6.7);
             shyness = smiling && comfort ? 1 - Ease((age - .15) / .32) : 0;
             art.Emotion(smiling || smile > .02, smile, shyness);
@@ -34,6 +46,10 @@ namespace Lilac
         {
             if (!personal || name != "happy" && name != "tender" && name != "open")
                 return Expression(name);
+            return SmilePlate(warmth, hesitate);
+        }
+        BitmapSource SmilePlate(int warmth, int hesitate)
+        {
             if (warmth == 12 && hesitate == 0)
                 return Expression("happy");
             if (warmth == 0 && (hesitate == 12 || hesitate == 0))

@@ -9,6 +9,7 @@ namespace Lilac
         {
             internal Point Shoulder, Elbow, Hand, Wrist;
             internal double Palm, Turn, Cross, Gather, Pin, Support, Bearing;
+            internal double Unfurl, Heading, Reach, Floating, Soft, Close;
         }
         Arm armL, armR;
         double joinedSleeves, cradling;
@@ -37,6 +38,8 @@ namespace Lilac
             var a = P(chestX + 6 * unit, chestY + 352 * unit);
             double gap = Math.Max((armL.Hand - a).Length, (armR.Hand - a).Length) / unit;
             joinedSleeves = 1 - E((gap - 25) / 27);
+            if (p.Air != null && p.Air.Palms > 0)
+                joinedSleeves = L(joinedSleeves, 1 - E((gap - 25) / 44), p.Air.Palms);
             if (gesture.Active || p.Edge > 0 || LeavingHabit)
             {
                 double near = (armL.Hand - P(chestX - 18 * unit, chestY + 357 * unit)).Length;
@@ -214,6 +217,8 @@ namespace Lilac
                 AdjustStud(right, ref hand, ref elbow, ref turn);
             if (p.Edge > 0)
                 EdgeArms(right, ref hand, ref elbow, ref turn);
+            if (p.Air != null)
+                FlyingHands(right, p.Air, ref a, ref hand, ref elbow, ref turn);
             a.Elbow = elbow;
             a.Hand = hand;
             a.Turn = turn;
@@ -229,7 +234,7 @@ namespace Lilac
             Vector v = a.Hand - a.Elbow;
             double forward = (right ? -1 : 1) * v.X;
             double aim = Math.Atan2(v.Y, Math.Max(16, forward)) * 180 / Math.PI;
-            double weight = .55 * E((v.Length - 28) / 64) * E((forward + 24) / 48);
+            double weight = .55 * E((v.Length - 28) / 64) * E((forward + 24) / 48) * (1 - a.Floating);
             return L(a.Turn, Ink.Clamp(aim, -56, 66), weight);
         }
         static double OpenFingers(Arm a)
@@ -258,6 +263,19 @@ namespace Lilac
             if (a.Cross > .01)
                 wrist = Move(wrist, a.Hand + new Vector(-s * 48, 14) * unit, E(a.Cross));
             wrist = Move(wrist, a.Hand + new Vector(-s * 7, 28) * unit, OpenFingers(a));
+            if (a.Unfurl > .001)
+            {
+                // Swing the wrist around the hand on an arc. A straight
+                // interpolation can pass through the centre of the palm.
+                Vector folded = (wrist - a.Hand) / unit;
+                double start = Math.Atan2(s * folded.X, folded.Y);
+                double finish = -s * a.Heading * Math.PI / 180;
+                if (a.Soft > 0 && finish - start > Math.PI)
+                    start += Math.PI * 2;
+                double theta = L(start, finish, a.Unfurl);
+                wrist = a.Hand + new Vector(s * Math.Sin(theta), Math.Cos(theta))
+                    * (L(folded.Length, 29, a.Unfurl) * unit);
+            }
             return Move(wrist, a.Hand + (right ? new Vector(-13, 30) : new Vector(-24, 16)) * unit, touch);
         }
         SpriteMask PaintedHand(int id)
@@ -334,6 +352,22 @@ namespace Lilac
             double grip = E((arm.Cross - .52) / .35);
             double side = E((reach - .48) / .38);
             double size = unit * (1 - .066 * opening - .13 * side);
+            if (arm.Unfurl > .001)
+            {
+                // The wrist stays stitched to the cuff while the thumb opens.
+                // Composite both finger poses in one pass at the same pin.
+                if (arm.Close > .001)
+                {
+                    FoldPalm(arm, right, size, reveal);
+                    return;
+                }
+                double curl = 1 - arm.Unfurl;
+                double facing = L(KnuckleAngle(arm, right) * s, arm.Heading, arm.Unfurl);
+                var axis = Pin(0, 0, s * size * (.84 + .16 * curl), size, facing, arm.Hand);
+                Place(PaintedHand(11), axis, reveal, other: PaintedHand(5),
+                    shift: new Vector(448, 942), mix: curl);
+                return;
+            }
             if (arm.Palm > .265 && !spread)
             {
                 double release = E((arm.Palm - .265) / .385);
@@ -374,7 +408,8 @@ namespace Lilac
             TurnedBell(armR, true, true);
             // Each cuff and palm is composited once. A second translucent
             // pass here used to cut straight through the other sleeve.
-            bool separate = joinedSleeves < .57;
+            bool pair = p.Air != null && p.Air.Palms > .75 && joinedSleeves > 0;
+            bool separate = !pair && joinedSleeves < .57;
             if (separate)
                 Cuff(armR, true);
             SleeveContact(armL, false);
@@ -383,7 +418,10 @@ namespace Lilac
             TurnedBell(armL, false, true);
             if (separate)
                 Cuff(armL, false);
-            RelaxHands();
+            if (pair)
+                ClosePalms();
+            else
+                RelaxHands();
             if (armL.Pin > .001)
             {
                 double u = armL.Pin;

@@ -353,7 +353,7 @@ namespace Lilac
             double compression = wall > 0 ? Ease(wall / .158) * (1 - Ease((wall - .158) / .40)) : 0;
             double flinch = Math.Sin(Math.PI * Ink.Clamp(age / .32));
             double focusX = AX + centerShift;
-            double releaseTo = AX + (cfg.IdleMode == 1 ? -39 : 32) + 30;
+            double releaseTo = AX + RestShift + 30;
             double initial = walkAt < 0 ? focusX + 5 * push + flinch * 7 + noticeCarry * (1 - Ease((age - .034) / .342)) : walkFrom;
             if (leaving)
                 initial = Ink.Blend(initial, releaseTo, Ease(home));

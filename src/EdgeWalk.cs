@@ -64,7 +64,7 @@ namespace Lilac
         {
             get
             {
-                return turn + shoulder - 9.8 * EdgeTilt - .67 * StepBeat;
+                return turn + shoulder + (Air.Active ? AirIncline : 0) - 9.8 * EdgeTilt - .67 * StepBeat;
             }
         }
 
@@ -79,32 +79,49 @@ namespace Lilac
         // returns before she has quite finished getting back to the edge.
         void PositionEdge(double dt)
         {
-            edgeBody = edge > 0;
+            edgeBody = edge > 0 || Air.Active;
             if (!edgeBody)
                 return;
-            double tiltIn = EdgeTilt;
+            double releaseGrip = Air.Active ? (1 - Air.Weight) * (1 - .37 * Air.Weight) : 1;
+            double tiltIn = EdgeTilt * releaseGrip;
             // The crown rises over the supporting foot and dips when both
             // shoes come down. The weight shift is towards the planted side.
-            double rock = StepBeat;
-            double bob = -5.3 * rock * rock + 2.6 * Math.Sin(Math.PI * edge);
+            double rock = StepBeat * releaseGrip;
+            double bob = -5.3 * rock * rock + 2.6 * Math.Sin(Math.PI * edge) * releaseGrip;
             double baseX = AX + groundShift;
             double x = AX + centerShift + headX + 1.9 * turn + 10.98 * shoulder - 3.4 * rock;
             double y = 537.22 + headY - 9 * tiltIn + bob - .934 * BodyLift;
-            double angle = StepRoll;
+            double angle = turn + shoulder - 9.8 * tiltIn - .67 * rock;
             var body = Matrix.Identity;
             const double z = CostumeSurface.Ratio;
+            // Bank about the ribs in flight, keeping the hand-off to the
+            // planted pose continuous when her weight returns to the shoes.
+            if (Air.Active)
+            {
+                body.RotateAt(AirIncline, 521, 825);
+                body.Translate(6 * Air.Facing * Air.Weight,
+                    Air.Weight * (-6 + (9 - 5 * Air.Sail) * Air.Beat + 14 * Air.Load - 7 * Air.Kick));
+                angle += AirIncline;
+            }
             body.RotateAt(shoulder, 526, 1246);
             body.Translate(0, -BodyLift);
             body.Scale(z, z);
             body.Translate(baseX - 486 * z + (centerShift - groundShift) - 3.4 * rock, H - 13 - 1439 * z + bob);
             var head = Matrix.Identity;
             head.RotateAt(turn, 495, 692);
-            head.Translate(headX, headY);
+            double neck = Air.Active ? -28 * Air.Weight * Air.Facing : 0;
+            head.Translate(headX + neck, headY);
             head.Append(body);
             var hair = Matrix.Identity;
             hair.RotateAt(turn + hairAngle, 498, 624);
-            hair.Translate(headX, headY + hairDown);
+            hair.Translate(headX + neck, headY + hairDown);
             hair.Append(body);
+            if (Air.Active)
+            {
+                var eyes = head.Transform(new Point(486, 572));
+                x = Ink.Blend(x, eyes.X, Air.Weight);
+                y = Ink.Blend(y, eyes.Y, Air.Weight);
+            }
             // The turning pose uses one blink for both eyes. Store both lids:
             // an interrupted step resumes with independently animated eyes.
             double open = Frame == Beat.Watch ? 1 - lid : 1 - SoftLids;
@@ -115,19 +132,21 @@ namespace Lilac
                 Roll = angle,
                 LaunchX = baseX,
                 RestX = baseX,
-                Edge = edge,
+                Edge = edge * releaseGrip,
+                Air = Air.Active ? Air : null,
+                AirOrigin = AX + centerShift,
                 Wipe = -1,
-                Wide = alertEyes,
-                Wonder = attentionFlash,
+                Wide = Math.Max(alertEyes, Air.Attention * .69),
+                Wonder = Math.Max(attentionFlash, Air.Attention * .58),
                 Look = lookX,
                 LookY = Ink.Blend(lookY, -1, eyeLift),
-                OpenL = open,
-                OpenR = open,
+                OpenL = open * (1 - .82 * Air.Nestle),
+                OpenR = open * (1 - .82 * Air.Nestle),
                 EdgeFace = Frame == Beat.Soft ? (cue.Eyes ?? "open") : "open",
                 NormalBody = body,
                 NormalLocks = hair,
                 NormalHead = head,
-                Bind = 1 - Ease(edge / .30)
+                Bind = 1 - Ease(edge / .30) * (Air.Active ? 1 - Ease(Air.Weight * 1.33) : 1)
             };
             art.Grid(cfg.Pixels);
             puppet.SetPose(pose, dt, art, cfg, locks, ribbon, false);
@@ -199,6 +218,11 @@ namespace Lilac
         internal void EdgeExpression(DrawingContext d, Posture p)
         {
             var tile = ResponsePlate(p.EdgeFace);
+            if (p.Air != null && p.Air.Weight > .01)
+            {
+                FlyingPortrait(d, tile, p);
+                return;
+            }
             PortraitLayer(d, tile);
             int open = (int)Math.Round(Ink.Clamp(p.OpenL) * Steps);
             if (open < Steps)

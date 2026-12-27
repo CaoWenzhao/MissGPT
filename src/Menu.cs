@@ -59,6 +59,8 @@ namespace Lilac
             list.Add(title);
             if (away || pass || hiddenByFullscreen)
                 Add(list, "叫她回来", Recall);
+            if (Pet.Air.Active && !Pet.Air.Returning)
+                Add(list, "飞回桌角", ReturnHome);
             var size = Sub(list, "显示大小    " + Config.Percent + "%");
             foreach (int percent in new int[] { 12, 16, 20, 24, 28, 32, 40, 48 })
             {
@@ -159,6 +161,19 @@ namespace Lilac
                 Config.AutoHide = !Config.AutoHide;
                 Save();
             }, Config.AutoHide);
+            Add(more, "显示小龙翼", delegate
+            {
+                if (Pet.Air.Active) ReturnHome();
+                Config.ShowWings = !Config.ShowWings;
+                Pet.InvalidateVisual();
+                Save();
+            }, Config.ShowWings);
+            Add(more, "显示小龙尾", delegate
+            {
+                Config.ShowTail = !Config.ShowTail;
+                Pet.InvalidateVisual();
+                Save();
+            }, Config.ShowTail);
             StartupOption(more);
             if (updater != null)
                 Add(more, "每天检查更新", ToggleChecks, Config.CheckUpdates);
@@ -196,7 +211,7 @@ namespace Lilac
             Add(list, "怎么玩", delegate
             {
                 MessageBox.Show(
-                "靠近她，按住小笑脸，先往上拖，再移到她身边。\n单击、双击或按住不动时，图标会留在原地。\n\n轻碰时她会缩缩肩，眼睛还看着你。\n持续来回移动一会儿，她才会眯起眼。\n先别松开，停一停，她会含着泪悄悄睁眼看你。\n朝屏幕边缘快推一下，她会挪两小步站稳。\n靠墙后再来回滑动，才可能看到她滑坐下来抱膝。\n\n松开后等她用袖子擦擦脸。眼里含着泪时，摸摸头哄哄她。\n摸摸龙角，她会抬眼看你。\n\n滚动滚轮调大小。\n按住裙子拖到屏幕另一半，松手后她就换到那边的下角。\n穿透或隐藏后，双击托盘图标或再打开一次程序就能叫回她。",
+                "开启小龙翼后，按住裙摆往上提，松手让她跟着鼠标飞。\n飞着时，右键点她或贴着轮廓点一下，就能叫她回到原来的桌角。她蹭指针时也能叫回。\n正提着她时，点右键可以取消。也可以把她拖到屏幕底边放下。\n落地后右键点她能打开菜单，飞行中也能右键点托盘图标打开菜单。\n摸摸头，看看尾尖一高一低翘两下。小龙翼和小龙尾都可以在「偏好设置」里开关。\n\n靠近她，按住小笑脸，先往上拖，再移到她身边。\n单击、双击或按住不动时，图标会留在原地。\n\n轻碰时她会缩缩肩，眼睛还看着你。\n持续来回移动一会儿，她才会眯起眼。\n先别松开，停一停，她会含着泪悄悄睁眼看你。\n朝屏幕边缘快推一下，她会挪两小步站稳。\n靠墙后再来回滑动，才可能看到她滑坐下来抱膝。\n\n松开后等她用袖子擦擦脸。眼里含着泪时，摸摸头哄哄她。\n摸摸龙角，她会抬眼看你。\n\n滚动滚轮调大小。\n站在地面时，横拖裙子到屏幕另一半就能换边。\n穿透或隐藏后，双击托盘图标或再打开一次程序就能叫回她。",
                 "和 GPT小姐 玩一会儿", MessageBoxButton.OK, MessageBoxImage.None);
             });
             Add(list, "退出", delegate
@@ -212,6 +227,7 @@ namespace Lilac
             if (menu != null)
                 menu.Dispose();
             menu = Options();
+            EndFlightClicks();
             OpenMenu = true;
             menu.Closed += delegate
             {

@@ -26,6 +26,8 @@ namespace Lilac
             double sweep = Ink.Clamp(.22 * heading, -10, 10) - s * (2.3 + 5 * inward + 2 * fling + 3 * wall * (1 - fold) - 1.9 * hang) +
                 spin * .58 + 2.6 * lean + Ink.Clamp(-trail * .109, -6.6, 7.2) + p.LoadTransfer * 5.8;
             sweep = L(sweep, right ? -4 : 11, RailGrip(right));
+            if (p.Air != null)
+                sweep += p.Air.Weight * (16 * p.Air.Wind + 8 * p.Air.Bank + 2.1 * p.Air.Beat);
             double length = Math.Max(154, Math.Min((454 + 11 * fling - 55 * fold) * unit, floor - at.Y - 56 + 24 * fold));
             double width = .364 * unit * (1 - .141 * fold);
             if (!right)

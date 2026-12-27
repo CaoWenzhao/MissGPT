@@ -34,7 +34,7 @@ namespace Lilac
         {
             get
             {
-                return Pulling || release >= 0 || sparks.Count > 0 || startled || lid > 0 || petting || habit.Active || detailsMoving || changingGaze || now < touchUntil || snug > .02 || Math.Abs(hairAngle) > .2 || footLift > .5 || switching || (reveal > .025 && reveal < .96);
+                return Air.Active || AtEase > 0 || Greeting || (cfg.ShowTail && tail.Waving(now)) || Pulling || release >= 0 || sparks.Count > 0 || startled || lid > 0 || petting || habit.Active || detailsMoving || changingGaze || now < touchUntil || snug > .02 || Math.Abs(hairAngle) > .2 || footLift > .5 || switching || (reveal > .025 && reveal < .96);
             }
         }
         public bool Near
@@ -143,11 +143,12 @@ namespace Lilac
             RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.NearestNeighbor);
             Frame = Beat.Watch;
             Elastic.Warm();
+            if (cfg.ShowWings) WarmFlightCode();
             StartPose();
         }
         internal bool OverGrip(Point p)
         {
-            return (!UsingSpace || (!Pulling && !startled && IconAmount > .70)) && reveal > .20 && (Handle - p).Length < 130;
+            return !Air.Active && (!UsingSpace || (!Pulling && !startled && IconAmount > .70)) && reveal > .20 && (Handle - p).Length < 130;
         }
         static bool Inside(Point p, double x, double y, double u, double v)
         {
@@ -202,6 +203,8 @@ namespace Lilac
                 if (first || !petting)
                 {
                     Pats++;
+                    if (!horn && !curl)
+                        Greet();
                     stayAtEdge = edge > .9 && !comfort;
                 }
                 lastDown = now;
@@ -285,7 +288,7 @@ namespace Lilac
         {
             now += dt;
             target = pointer;
-            if (near && (target - lastTarget).Length > 1)
+            if (Air.Active || (near && (target - lastTarget).Length > 1))
                 lastAttention = now;
             if (Pulling)
             {
@@ -293,7 +296,10 @@ namespace Lilac
                 lastAttention = now;
             }
             if (near && !Near)
+            {
                 nearBegin = now;
+                if (cfg.ShowTail && !Air.Active && !UsingSpace) tail.Notice(now);
+            }
             Near = near;
             if (near)
                 noHoverUntil = now + .34;
@@ -303,7 +309,7 @@ namespace Lilac
                 touchUntil = now + .4;
             }
             lastTarget = target;
-            bool present = UsingSpace || !cfg.HoverOnly || near || now < noHoverUntil;
+            bool present = !Air.Active && (UsingSpace || !cfg.HoverOnly || near || now < noHoverUntil);
             reveal = EaseTo(reveal, present ? 1 : 0, present ? 18 : 9, dt);
             if (!present && reveal < .015)
                 reveal = 0;
@@ -361,6 +367,7 @@ namespace Lilac
                 Frame = desired;
                 beatTime = now;
             }
+            Arrival();
             // Idle blinks use their own clock. Never squeeze one in at the
             // end of a gesture, or let a queued blink interrupt eye contact.
             if (Frame != Beat.Watch || UsingSpace || petting)
@@ -422,6 +429,8 @@ namespace Lilac
             BalanceStep(dt);
             FlexDetails(dt);
             Respond(dt);
+            if (Air.Contact) tail.Wag(now);
+            tail.Step(Air, puppet, Shoulders, now, dt);
             if (UsingSpace && ribbon.Drop > .02)
                 ribbon.Contour(Costume());
             InvalidateVisual();
@@ -449,6 +458,7 @@ namespace Lilac
                 return;
             d.PushTransform(new ScaleTransform(ActualWidth / W, ActualHeight / H));
             RenderLayers(d, false, true, UsingSpace && Expanded);
+            ScheduleFlightArt();
             d.Pop();
         }
     }

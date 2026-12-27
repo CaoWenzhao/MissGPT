@@ -43,7 +43,7 @@ namespace Lilac
         {
             peeking = cfg.IdleMode != 1;
             edge = peeking ? 1 : 0;
-            groundShift = cfg.IdleMode == 1 ? -39 : 32;
+            groundShift = RestShift;
             centerShift = BodyShift = peeking ? PeepShift : groundShift;
             PositionEdge(1.0 / 60);
         }
@@ -57,9 +57,9 @@ namespace Lilac
                 Frame == Beat.Watch && !habit.Active && !Pulling && release < 0 && snug < .01;
             if (stayAtEdge && !Pulling && !startled && now < touchUntil + .16)
                 wantsEdge = true;
-            EdgeClock(wantsEdge, dt);
+            EdgeClock(wantsEdge && !Air.Active, dt);
             peeking = edge > .81;
-            double resting = cfg.IdleMode == 1 ? -39 : 32;
+            double resting = RestShift;
             retreat = EaseTo(retreat, (Frame == Beat.Shrink || Frame == Beat.Peek) ? 1 : 0, 10, dt);
             recover = EaseTo(recover, Frame == Beat.Dew ? 1 : 0, 6, dt);
             eyeLift = EaseTo(eyeLift, Frame == Beat.Horn || Frame == Beat.Soft && touchedCurl ? 1 : 0, 12, dt);
@@ -79,6 +79,12 @@ namespace Lilac
             // The forehead approaches the hand by leaning through the shoulders.
             // Her centre does not slide horizontally on every pat.
             double lean = snug * ((comfort ? .0067 * follow : .52 * pressSide) + .012 * cue.Lean * turnSide);
+            if (Air.Active)
+            {
+                double a = Air.Weight;
+                side += (7 * lookX + 10 * Air.Facing) * a;
+                up += a * (2 * Air.Bob - 8.5 * Air.Nestle - 6 * Air.Climb - 4 * Air.Withdraw) + 7.5 * Air.Drop + 8 * Air.Flare;
+            }
             shoulder = EaseTo(shoulder, lean + .19 * tilt + 1.75 * leanAway, 13, dt);
             double beforeLift = BodyLift, previousToes = footLift;
             double tip = (1 - Ease(edge)) * snug * Ink.Clamp(-1.15 * cue.Rise, 0, 30);
@@ -99,17 +105,21 @@ namespace Lilac
                 double rate = (footLift - previousToes) / Math.Max(.001, dt);
                 lead = turnSide * Ink.Clamp(.037 * rate, -2.34, 2.34);
             }
+            if (Air.Active)
+                bend += 42 * Air.Drop + 9 * Bell(Air.Time, 0, .24);
             kneeFlex = EaseTo(kneeFlex, bend, 34, dt);
             if (kneeFlex < .003)
                 kneeFlex = 0;
             ankleLead = EaseTo(ankleLead, lead, 26, dt);
             ankleLead = Ink.Clamp(ankleLead, -.66 * footLift, .66 * footLift);
             headX = EaseTo(headX, side, 19, dt);
-            headY = EaseTo(headY, up + bob, 16, dt);
+            headY = EaseTo(headY, up + bob - 7.8 * AtEase, 16, dt);
             turn = tilt * (.84 - .31 * snug) + 2.2 * retreat;
             if (Frame == Beat.Wipe)
                 turn = EaseTo(prevAngle - shoulder, 1.1 * Math.Sin(age * 12), 16, dt);
-            double angle = turn + shoulder;
+            if (Air.Active)
+                AirBody();
+            double angle = turn + shoulder + (Air.Active ? AirIncline : 0);
             // Keep the impulse independent of the number of rendered frames.
             hairAngle -= .67 * (angle - prevAngle);
             hairDown += .72 * (BodyLift - beforeLift);
@@ -130,6 +140,7 @@ namespace Lilac
         internal void DrawCharacter(DrawingContext d)
         {
             art.Grid(cfg.Pixels);
+            BackDetails(d);
             double elapsed = now - beatTime;
             double boost = Frame == Beat.Horn ? 1 : Math.Max(alertEyes, .35 * lookCloser + .39 * returning);
             double ax = AX + centerShift;
